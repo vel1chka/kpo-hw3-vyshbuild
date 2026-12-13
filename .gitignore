@@ -1,0 +1,12 @@
+.DS_Store
+
+# локальные данные сервисов при запуске без Docker
+data/
+**/data/
+
+# бинарники
+api-gateway/api-gateway
+file-storing-service/file-storing-service
+file-analysis-service/file-analysis-service
+*.test
+*.out

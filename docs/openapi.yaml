@@ -1,0 +1,426 @@
+openapi: 3.0.3
+info:
+  title: ВышBuild API
+  version: 1.0.0
+  description: |
+    Учебный CI-лайт для приёма сдач. API Gateway принимает файл, синхронно
+    сохраняет его в file-storing-service и запускает проверку в
+    file-analysis-service. Все публичные ручки доступны через порт 8080.
+
+servers:
+  - url: http://localhost:8080
+
+tags:
+  - name: health
+    description: Проверка состояния сервисов
+  - name: submissions
+    description: Сдача работы и запуск анализа
+  - name: files
+    description: Метаданные и содержимое сохранённого артефакта
+  - name: reports
+    description: Отчёты о сборке
+  - name: assignments
+    description: Сводки по заданию
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: Состояние gateway и внутренних сервисов
+      responses:
+        '200':
+          description: Оба внутренних сервиса доступны
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Один из внутренних сервисов недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+  /submissions:
+    post:
+      tags: [submissions]
+      summary: Сдать работу на проверку
+      description: |
+        Сохраняет файл и синхронно запускает анализ. Пустой файл (0 байт)
+        принимается и получает отчёт FAILED.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [student_name, assignment_id, file]
+              properties:
+                student_name:
+                  type: string
+                  example: Иван Петров
+                assignment_id:
+                  type: string
+                  example: ДЗ-1
+                file:
+                  type: string
+                  format: binary
+                  description: Исходник или zip, не больше 20 МБ
+      responses:
+        '201':
+          description: Файл сохранён, отчёт создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionResult'
+        '400':
+          description: Не заполнены обязательные поля или нет файла
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Файл больше 20 МБ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Сохранённый файл не найден при анализе
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: file-storing-service или file-analysis-service недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /files/{artifact_id}:
+    get:
+      tags: [files]
+      summary: Метаданные сохранённого файла
+      parameters:
+        - $ref: '#/components/parameters/ArtifactID'
+      responses:
+        '200':
+          description: Метаданные сдачи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+        '404':
+          description: Артефакт не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: file-storing-service недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /files/{artifact_id}/content:
+    get:
+      tags: [files]
+      summary: Скачать исходный файл
+      parameters:
+        - $ref: '#/components/parameters/ArtifactID'
+      responses:
+        '200':
+          description: Байты файла
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Имя файла для скачивания
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Артефакт не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: file-storing-service недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /reports/{report_id}:
+    get:
+      tags: [reports]
+      summary: Отчёт о сборке в JSON
+      parameters:
+        - $ref: '#/components/parameters/ReportID'
+      responses:
+        '200':
+          description: Отчёт
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '404':
+          description: Отчёт не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: file-analysis-service недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /reports/{report_id}/view:
+    get:
+      tags: [reports]
+      summary: HTML-карточка сборки
+      parameters:
+        - $ref: '#/components/parameters/ReportID'
+      responses:
+        '200':
+          description: HTML-страница отчёта
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Отчёт не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: file-analysis-service недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /assignments/{assignment_id}/reports:
+    get:
+      tags: [assignments]
+      summary: Сводка отчётов по заданию
+      parameters:
+        - $ref: '#/components/parameters/AssignmentID'
+      responses:
+        '200':
+          description: Сводка для преподавателя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentSummary'
+        '503':
+          description: file-analysis-service недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /assignments/{assignment_id}/reports/view:
+    get:
+      tags: [assignments]
+      summary: HTML-таблица сдач по заданию
+      parameters:
+        - $ref: '#/components/parameters/AssignmentID'
+      responses:
+        '200':
+          description: HTML-страница со счётчиками и ссылками на отчёты
+          content:
+            text/html:
+              schema:
+                type: string
+        '503':
+          description: file-analysis-service недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  parameters:
+    ArtifactID:
+      name: artifact_id
+      in: path
+      required: true
+      schema:
+        type: string
+      example: 7f3c2a9b8d1e4f60a1b2c3d4e5f60718
+    ReportID:
+      name: report_id
+      in: path
+      required: true
+      schema:
+        type: string
+      example: 0a1b2c3d4e5f60718293a4b5c6d7e8f9
+    AssignmentID:
+      name: assignment_id
+      in: path
+      required: true
+      schema:
+        type: string
+      example: ДЗ-1
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: service_unavailable
+        service:
+          type: string
+          example: file-analysis-service
+        message:
+          type: string
+          example: сервис анализа временно недоступен
+        submission_id:
+          type: string
+          description: Заполняется, если файл уже сохранён
+        artifact_id:
+          type: string
+          description: Заполняется, если файл уже сохранён
+      required: [error, message]
+
+    Submission:
+      type: object
+      required:
+        - submission_id
+        - artifact_id
+        - student_name
+        - assignment_id
+        - file_name
+        - size_bytes
+        - uploaded_at
+      properties:
+        submission_id:
+          type: string
+        artifact_id:
+          type: string
+        student_name:
+          type: string
+        assignment_id:
+          type: string
+        file_name:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        uploaded_at:
+          type: string
+          format: date-time
+
+    Check:
+      type: object
+      required: [name, passed, details]
+      properties:
+        name:
+          type: string
+          example: Размер файла
+        passed:
+          type: boolean
+        details:
+          type: string
+
+    Report:
+      type: object
+      required:
+        - report_id
+        - submission_id
+        - artifact_id
+        - student_name
+        - assignment_id
+        - file_name
+        - size_bytes
+        - status
+        - passed
+        - summary
+        - checks
+        - logs
+        - created_at
+      properties:
+        report_id:
+          type: string
+        submission_id:
+          type: string
+        artifact_id:
+          type: string
+        student_name:
+          type: string
+        assignment_id:
+          type: string
+        file_name:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [SUCCESS, FAILED]
+        passed:
+          type: boolean
+        summary:
+          type: string
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Check'
+        logs:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+
+    SubmissionResult:
+      type: object
+      required: [submission, report, report_view_url]
+      properties:
+        submission:
+          $ref: '#/components/schemas/Submission'
+        report:
+          $ref: '#/components/schemas/Report'
+        report_view_url:
+          type: string
+          example: /reports/0a1b2c3d4e5f60718293a4b5c6d7e8f9/view
+
+    AssignmentSummary:
+      type: object
+      required: [assignment_id, total, passed_count, failed_count, reports]
+      properties:
+        assignment_id:
+          type: string
+        total:
+          type: integer
+        passed_count:
+          type: integer
+        failed_count:
+          type: integer
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/Report'
+
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        services:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [ok, unavailable]

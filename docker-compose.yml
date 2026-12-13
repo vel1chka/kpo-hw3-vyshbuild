@@ -1,0 +1,65 @@
+services:
+  file-storing-service:
+    build:
+      context: ./file-storing-service
+    environment:
+      PORT: "8081"
+      DATA_DIR: /data/store
+    volumes:
+      - store_data:/data/store
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  file-analysis-service:
+    build:
+      context: ./file-analysis-service
+    environment:
+      PORT: "8082"
+      DATA_DIR: /data/analysis
+      STORING_URL: http://file-storing-service:8081
+    volumes:
+      - analysis_data:/data/analysis
+    depends_on:
+      file-storing-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      STORING_URL: http://file-storing-service:8081
+      ANALYSIS_URL: http://file-analysis-service:8082
+    depends_on:
+      file-storing-service:
+        condition: service_healthy
+      file-analysis-service:
+        condition: service_healthy
+    restart: unless-stopped
+
+  swagger-ui:
+    image: swaggerapi/swagger-ui
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./docs/openapi.yaml:/openapi.yaml:ro
+    environment:
+      SWAGGER_JSON: /openapi.yaml
+
+volumes:
+  store_data:
+  analysis_data:

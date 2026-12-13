@@ -1,0 +1,207 @@
+{
+  "info": {
+    "name": "ВышBuild API",
+    "_postman_id": "5b9f0c2e-3d76-4a1e-9f5a-7c2d1e8b4a60",
+    "description": "Коллекция для проверки API Gateway «ВышBuild». Запустите docker compose up --build, затем выполните запрос «Сдать работу»: тест сохранит artifactId, reportId и assignmentId в переменные коллекции.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "artifactId",
+      "value": ""
+    },
+    {
+      "key": "reportId",
+      "value": ""
+    },
+    {
+      "key": "assignmentId",
+      "value": "ДЗ-1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Проверка",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Статусы gateway, file-storing-service и file-analysis-service."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Сдачи",
+      "item": [
+        {
+          "name": "Сдать работу",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"artifactId\", body.submission.artifact_id);",
+                  "pm.collectionVariables.set(\"reportId\", body.report.report_id);",
+                  "pm.collectionVariables.set(\"assignmentId\", body.submission.assignment_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_name",
+                  "value": "Иван Петров",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignmentId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": ["{{baseUrl}}"],
+              "path": ["submissions"]
+            },
+            "description": "Выберите файл в поле file. Пустой файл тоже принимается и получает FAILED."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Файлы",
+      "item": [
+        {
+          "name": "Метаданные файла",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/files/{{artifactId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["files", "{{artifactId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Скачать файл",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/files/{{artifactId}}/content",
+              "host": ["{{baseUrl}}"],
+              "path": ["files", "{{artifactId}}", "content"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Отчёты",
+      "item": [
+        {
+          "name": "Отчёт в JSON",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/{{reportId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["reports", "{{reportId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "HTML-карточка сборки",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reports/{{reportId}}/view",
+              "host": ["{{baseUrl}}"],
+              "path": ["reports", "{{reportId}}", "view"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Задания",
+      "item": [
+        {
+          "name": "Сводка по заданию",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/assignments/{{assignmentId}}/reports",
+              "host": ["{{baseUrl}}"],
+              "path": ["assignments", "{{assignmentId}}", "reports"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "HTML-таблица по заданию",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/assignments/{{assignmentId}}/reports/view",
+              "host": ["{{baseUrl}}"],
+              "path": ["assignments", "{{assignmentId}}", "reports", "view"]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
